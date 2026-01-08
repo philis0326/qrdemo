@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MiniPay PIX Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #111; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; overflow: hidden; }
+        .app-container { width: 100%; max-width: 414px; height: 100%; max-height: 896px; background: white; position: relative; overflow: hidden; }
+        @media (min-width: 415px) { .app-container { height: 90vh; border-radius: 30px; border: 8px solid #333; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); } }
+        
+        /* Smooth transitions for screens */
+        .page-overlay { position: absolute; inset: 0; background: white; z-index: 60; display: none; flex-direction: column; transform: translateY(100%); transition: transform 0.3s ease-out; }
+        .page-overlay.active { display: flex; transform: translateY(0); }
+        
+        /* Bottom Sheet */
+        .bottom-sheet { position: absolute; bottom: 0; left: 0; right: 0; background: white; border-top-left-radius: 24px; border-top-right-radius: 24px; padding: 24px; transform: translateY(105%); transition: transform 0.4s cubic-bezier(0.17, 0.89, 0.32, 1.1); z-index: 70; }
+        .bottom-sheet.active { transform: translateY(0); }
+        
+        /* Background Blur when paying */
+        #scanner-bg { transition: filter 0.5s ease, opacity 0.5s ease; }
+        .blurred { filter: blur(10px) grayscale(50%); opacity: 0.5; }
+
+        /* Scanner Animation */
+        .scan-box { width: 260px; height: 260px; border: 2px solid #fbbf24; border-radius: 24px; position: relative; box-shadow: 0 0 0 1000px rgba(0,0,0,0.4); }
+        .scan-line { position: absolute; width: 100%; height: 2px; background: #fbbf24; top: 0; animation: scan 2s linear infinite; box-shadow: 0 0 15px #fbbf24; }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div id="screen-main" class="h-full bg-black relative overflow-hidden">
+        <div class="absolute top-0 left-0 right-0 p-6 flex justify-between items-center z-20 text-white">
+            <button class="bg-black/40 p-2 rounded-full backdrop-blur-md">✕</button>
+            <span class="font-semibold text-sm">PIX Payment</span>
+            <div class="w-8"></div>
+        </div>
+
+        <div id="scanner-bg" class="absolute inset-0 flex items-center justify-center">
+            <img src="https://images.unsplash.com/photo-1556742044-3c52d6e88c62?auto=format&fit=crop&w=800&q=80" class="h-full object-cover">
+            <div class="absolute inset-0 flex items-center justify-center">
+                <div id="scan-target" class="scan-box">
+                    <div class="scan-line"></div>
+                </div>
+            </div>
+            <div class="absolute bottom-12 left-0 right-0 px-10">
+                <button id="open-paste-screen" class="w-full bg-white/20 backdrop-blur-xl border border-white/30 text-white py-4 rounded-2xl flex items-center justify-center gap-3 active:scale-95 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+                    <span>Paste PIX Code</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="paste-screen" class="page-overlay">
+        <div class="p-6 border-b flex justify-between items-center">
+            <button id="close-paste" class="text-gray-400 text-2xl">✕</button>
+            <span class="font-bold">Enter PIX Code</span>
+            <div class="w-8"></div>
+        </div>
+        <div class="p-6">
+            <div class="flex justify-between items-center mb-2">
+                <label class="text-xs font-bold text-gray-400 uppercase tracking-widest">PIX KEY</label>
+                <button id="auto-fill" class="text-xs text-yellow-600 font-bold bg-yellow-50 px-2 py-1 rounded">Paste code</button>
+            </div>
+            <textarea id="pix-input" rows="5" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-4 text-sm font-mono focus:outline-none focus:border-yellow-400" placeholder="Paste code..."></textarea>
+            <button id="submit-paste" class="mt-6 w-full bg-yellow-400 text-black font-bold py-4 rounded-xl shadow-lg active:scale-95 transition">Review Payment</button>
+        </div>
+    </div>
+
+    <div id="payment-sheet" class="bottom-sheet shadow-[0_-20px_50px_rgba(0,0,0,0.3)]">
+        <div class="w-12 h-1 bg-gray-200 rounded-full mx-auto mb-6"></div>
+        
+        <div class="flex items-center justify-between mb-6">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-yellow-400 rounded-full flex items-center justify-center font-bold text-sm" id="m-icon">BK</div>
+                <div>
+                    <h2 id="m-name" class="font-bold text-gray-800">Merchant Name</h2>
+                    <p class="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Verified PIX Merchant</p>
+                </div>
+            </div>
+            <button id="cancel-payment" class="text-xs font-bold text-gray-400 border px-2 py-1 rounded">Cancel</button>
+        </div>
+
+        <div class="space-y-3 mb-8">
+            <div class="flex justify-between items-center p-4 bg-gray-50 rounded-xl">
+                <span class="text-sm text-gray-500">Merchant receives</span>
+                <span class="font-bold text-lg">15.00 BRL</span>
+            </div>
+            <div class="flex justify-between items-center p-4 bg-yellow-50/50 border border-yellow-100 rounded-xl">
+                <span class="text-sm text-gray-700 font-medium">You pay (Celo USDT)</span>
+                <div class="text-right">
+                    <span class="font-black text-xl text-yellow-600">2.95 USDT</span>
+                    <p class="text-[10px] text-yellow-700/60 font-bold">Rate: 1 USDT = 5.08 BRL</p>
+                </div>
+            </div>
+        </div>
+
+        <button id="pay-btn" class="w-full bg-yellow-400 text-black font-bold py-4 rounded-2xl active:scale-95 transition shadow-lg shadow-yellow-200">
+            Confirm and Pay
+        </button>
+    </div>
+
+    <div id="success-screen" class="absolute inset-0 bg-white z-[100] flex flex-col items-center justify-center text-center p-6 opacity-0 pointer-events-none transition-opacity duration-500">
+        <div class="w-20 h-20 bg-green-50 rounded-full flex items-center justify-center mb-4">
+            <svg class="w-10 h-10 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+        </div>
+        <h2 class="text-2xl font-bold text-gray-800">Done!</h2>
+        <p class="text-gray-500 mt-2 mb-10 px-6">15.00 BRL sent via PIX.<br>Your MiniPay balance has been updated.</p>
+        <button onclick="location.reload()" class="w-full max-w-[200px] bg-gray-900 text-white py-4 rounded-2xl font-bold active:scale-95 transition">Finish</button>
+    </div>
+</div>
+
+<script>
+    const scannerBg = document.getElementById('scanner-bg');
+    const paymentSheet = document.getElementById('payment-sheet');
+    const pasteScreen = document.getElementById('paste-screen');
+    const openPasteBtn = document.getElementById('open-paste-screen');
+    const closePasteBtn = document.getElementById('close-paste');
+    const submitPasteBtn = document.getElementById('submit-paste');
+    const cancelPaymentBtn = document.getElementById('cancel-payment');
+    const payBtn = document.getElementById('pay-btn');
+    const successScreen = document.getElementById('success-screen');
+    const pixInput = document.getElementById('pix-input');
+    const autoFill = document.getElementById('auto-fill');
+    
+    let autoScanTimer;
+
+    function showPayment(name, icon) {
+        document.getElementById('m-name').innerText = name;
+        document.getElementById('m-icon').innerText = icon;
+        
+        // UI Magic: Hide/Blur the scanner
+        scannerBg.classList.add('blurred');
+        paymentSheet.classList.add('active');
+    }
+
+    function hidePayment() {
+        scannerBg.classList.remove('blurred');
+        paymentSheet.classList.remove('active');
+        startAutoScan();
+    }
+
+    // Manual Paste Logic
+    openPasteBtn.addEventListener('click', () => {
+        clearTimeout(autoScanTimer);
+        pasteScreen.style.display = 'flex';
+        setTimeout(() => pasteScreen.classList.add('active'), 10);
+    });
+
+    closePasteBtn.addEventListener('click', () => {
+        pasteScreen.classList.remove('active');
+        setTimeout(() => { pasteScreen.style.display = 'none'; startAutoScan(); }, 300);
+    });
+
+    autoFill.addEventListener('click', () => {
+        pixInput.value = "00020126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-426614174000520400005303986540510.005802BR5913OnlineShop6008SaoPaulo62070503***6304ABCD";
+    });
+
+    submitPasteBtn.addEventListener('click', () => {
+        if(pixInput.value.length < 10) return;
+        pasteScreen.classList.remove('active');
+        setTimeout(() => {
+            pasteScreen.style.display = 'none';
+            showPayment("Online Merchant", "OM");
+        }, 300);
+    });
+
+    cancelPaymentBtn.addEventListener('click', hidePayment);
+
+    // Auto-Scan Simulation
+    function startAutoScan() {
+        autoScanTimer = setTimeout(() => {
+            if (!paymentSheet.classList.contains('active') && !pasteScreen.classList.contains('active')) {
+                document.getElementById('scan-target').style.borderColor = '#4ade80';
+                showPayment("Burger King #42", "BK");
+            }
+        }, 4000);
+    }
+
+    // Success Action
+    payBtn.addEventListener('click', () => {
+        payBtn.innerHTML = "Processing...";
+        setTimeout(() => {
+            successScreen.classList.remove('opacity-0', 'pointer-events-none');
+            successScreen.classList.add('opacity-100');
+        }, 1500);
+    });
+
+    startAutoScan();
+</script>
+
+</body>
+</html>
